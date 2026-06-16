@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.batis.mapper.ClazzMapper">
+
+    <select id="list" resultType="com.batis.pojo.Clazz">
+        SELECT
+        c.id, c.name, c.room, c.begin_date, c.end_date,
+        c.master_id, c.subject,
+        CASE
+            WHEN c.begin_date &gt; CURDATE() THEN '未开班'
+            WHEN c.end_date &lt; CURDATE() THEN '已结课'
+            ELSE '在读'
+        END as status,
+        c.create_time, c.update_time,
+        t.name as master_name
+        FROM clazz c
+        LEFT JOIN emp t ON c.master_id = t.id
+        <where>
+            <if test="name != null and name != ''">
+                AND c.name LIKE CONCAT('%', #{name}, '%')
+            </if>
+            <if test="status != null and status != ''">
+                <if test='status == "未开班"'>
+                    AND c.begin_date &gt; CURDATE()
+                </if>
+                <if test='status == "在读"'>
+                    AND c.begin_date &lt;= CURDATE() AND c.end_date &gt;= CURDATE()
+                </if>
+                <if test='status == "已结课"'>
+                    AND c.end_date &lt; CURDATE()
+                </if>
+            </if>
+            <if test="masterId != null">
+                AND c.master_id = #{masterId}
+            </if>
+            <if test="masterName != null and masterName != ''">
+                AND t.name LIKE CONCAT('%', #{masterName}, '%')
+            </if>
+            <if test="beginDate != null">
+                AND c.begin_date >= #{beginDate}
+            </if>
+            <if test="endDate != null">
+                AND c.end_date &lt;= #{endDate}
+            </if>
+        </where>
+        ORDER BY c.id ASC
+    </select>
+
+</mapper>

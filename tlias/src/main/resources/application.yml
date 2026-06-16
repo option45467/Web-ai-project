@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: tilas-web-management
+  datasource:
+    url: jdbc:mysql://localhost:3306/tilas?useSSL=false&serverTimezone=UTC
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:your_password}
+  servlet:
+    multipart:
+      max-file-size:10MB
+      max-request-size:100MB
+
+mybatis:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    map-underscore-to-camel-case: true
+
+server:
+  port: 8084
+
+logging:
+  level:
+    org.springframework.jdbc.support.JdbcTransactionManager: debug
+
+aliyun:
+  oss:
+    endpoint: https://oss-cn-beijing.aliyuncs.com
+    access-key-id: ${ALIYUN_ACCESS_KEY_ID:your_access_key_id}
+    access-key-secret: ${ALIYUN_ACCESS_KEY_SECRET:your_access_key_secret}
+    bucket-name: java-ai-lop
+    region: cn-beijing

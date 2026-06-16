@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tlias 教学管理系统</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-plus@2.8.1/dist/index.css" />
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+        .layout { display: flex; height: 100vh; }
+        .sidebar { width: 200px; background: #1e1e2d; color: #fff; flex-shrink: 0; display: flex; flex-direction: column; }
+        .sidebar-logo { height: 56px; display: flex; align-items: center; padding: 0 18px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 16px; font-weight: 700; gap: 8px; }
+        .sidebar-menu { flex: 1; padding: 8px 0; }
+        .sidebar-menu .menu-item { display: flex; align-items: center; gap: 8px; padding: 12px 18px; cursor: pointer; color: #a2a3b7; font-size: 14px; transition: all .2s; }
+        .sidebar-menu .menu-item:hover { color: #fff; background: rgba(255,255,255,.06); }
+        .sidebar-menu .menu-item.active { color: #fff; background: linear-gradient(135deg, #667eea, #764ba2); }
+        .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #f5f6fa; }
+        .topbar { height: 48px; background: #fff; border-bottom: 1px solid #e8e8e8; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; flex-shrink: 0; }
+        .topbar .user { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #666; }
+        .topbar .logout { cursor: pointer; color: #f56c6c; font-size: 13px; }
+        .topbar .logout:hover { color: #e04040; }
+        .content { flex: 1; overflow-y: auto; padding: 20px; }
+        .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 6px rgba(0,0,0,.04); }
+        .card-title { font-size: 17px; font-weight: 600; color: #303133; margin-bottom: 16px; }
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+        .stat-item { background: #fff; border-radius: 8px; padding: 18px 20px; box-shadow: 0 1px 6px rgba(0,0,0,.04); display: flex; align-items: center; gap: 14px; }
+        .stat-icon { width: 46px; height: 46px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+        .stat-icon.c1 { background: #e8f0fe; color: #4285f4; } .stat-icon.c2 { background: #e6f4ea; color: #34a853; }
+        .stat-icon.c3 { background: #fef7e0; color: #f9ab00; } .stat-icon.c4 { background: #f3e8fd; color: #9334e6; }
+        .stat-num { font-size: 26px; font-weight: 700; }
+        .stat-label { font-size: 12px; color: #999; }
+        .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        .chart-box { background: #fff; border-radius: 8px; padding: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.04); }
+        .chart-box h4 { margin-bottom: 10px; font-size: 14px; color: #333; }
+        .chart-inner { width: 100%; height: 280px; }
+        .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+        .pagination-wrap { display: flex; justify-content: flex-end; margin-top: 12px; }
+        @media (max-width: 1100px) { .stats { grid-template-columns: repeat(2,1fr); } .charts { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div v-if="!loggedIn" style="text-align:center;padding-top:100px;font-size:18px;color:#999">请先 <a href="/login.html">登录</a></div>
+        <div v-else class="layout">
+            <div class="sidebar">
+                <div class="sidebar-logo">🎓 Tlias 管理</div>
+                <div class="sidebar-menu">
+                    <div v-for="m in menus" :key="m.key" class="menu-item" :class="{active: page===m.key}" @click="switchPage(m.key)">
+                        <span>{{ m.icon }}</span> {{ m.label }}
+                    </div>
+                </div>
+            </div>
+            <div class="main">
+                <div class="topbar">
+                    <span style="font-weight:600;color:#303133">{{ currentTitle }}</span>
+                    <div class="user">
+                        <span>👤 {{ userName }}</span>
+                        <span class="logout" @click="doLogout">退出</span>
+                    </div>
+                </div>
+                <div class="content">
+
+                    <!-- ========== Dashboard ========== -->
+                    <div v-if="page==='dashboard'">
+                        <div class="stats">
+                            <div class="stat-item" v-for="s in stats" :key="s.label">
+                                <div class="stat-icon" :class="s.cls">{{ s.icon }}</div>
+                                <div><div class="stat-num">{{ s.val }}</div><div class="stat-label">{{ s.label }}</div></div>
+                            </div>
+                        </div>
+                        <div class="charts">
+                            <div class="chart-box"><h4>员工职位分布</h4><div class="chart-inner" id="chart_job"></div></div>
+                            <div class="chart-box"><h4>员工性别比例</h4><div class="chart-inner" id="chart_gender"></div></div>
+                            <div class="chart-box"><h4>学员学历分布</h4><div class="chart-inner" id="chart_degree"></div></div>
+                            <div class="chart-box"><h4>班级人数统计</h4><div class="chart-inner" id="chart_count"></div></div>
+                        </div>
+                    </div>
+
+                    <!-- ========== Dept ========== -->
+                    <div v-if="page==='dept'" class="card">
+                        <div class="card-title">部门管理</div>
+                        <div class="toolbar">
+                            <el-input v-model="deptSearch.name" placeholder="部门名称" clearable style="width:160px" @keyup.enter="deptLoad" @clear="deptLoad" />
+                            <el-button type="primary" @click="deptLoad">搜索</el-button>
+                            <el-button @click="deptReset">重置</el-button>
+                            <el-button type="success" @click="deptOpenAdd">新增部门</el-button>
+                        </div>
+                        <el-table :data="deptList" stripe border>
+                            <el-table-column label="ID" width="70"><template #default="{row}">{{ row.id }}</template></el-table-column>
+                            <el-table-column label="部门名称"><template #default="{row}">{{ row.name }}</template></el-table-column>
+                            <el-table-column label="创建时间" width="180"><template #default="{row}">{{ row.createTime }}</template></el-table-column>
+                            <el-table-column label="修改时间" width="180"><template #default="{row}">{{ row.updateTime }}</template></el-table-column>
+                            <el-table-column label="操作" width="160">
+                                <template #default="{row}">
+                                    <el-button type="primary" link @click="deptOpenEdit(row)">编辑</el-button>
+                                    <el-button type="danger" link @click="deptDelete(row.id)">删除</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                        <el-dialog v-model="deptDialog" :title="deptDialogTitle" width="420px">
+                            <el-form :model="deptForm" ref="deptFormRef" :rules="deptRules" label-width="80px">
+                                <el-form-item label="部门名称" prop="name"><el-input v-model="deptForm.name" placeholder="请输入部门名称" /></el-form-item>
+                            </el-form>
+                            <template #footer><el-button @click="deptDialog=false">取消</el-button><el-button type="primary" @click="deptSubmit">确定</el-button></template>
+                        </el-dialog>
+                    </div>
+
+                    <!-- ========== Emp ========== -->
+                    <div v-if="page==='emp'" class="card">
+                        <div class="card-title">员工管理</div>
+                        <div class="toolbar">
+                            <el-input v-model="empSearch.name" placeholder="姓名" clearable style="width:130px" @keyup.enter="empSearchFn" @clear="empSearchFn" />
+                            <el-select v-model="empSearch.gender" placeholder="性别" clearable style="width:90px" @change="empSearchFn">
+                                <el-option label="男" :value="1" /><el-option label="女" :value="0" />
+                            </el-select>
+                            <el-select v-model="empSearch.job" placeholder="职位" clearable style="width:110px" @change="empSearchFn">
+                                <el-option label="讲师" :value="1" /><el-option label="班主任" :value="2" />
+                                <el-option label="学生" :value="3" /><el-option label="校长" :value="4" />
+                            </el-select>
+                            <el-date-picker v-model="empSearch.begin" type="date" placeholder="入职起始" value-format="YYYY-MM-DD" style="width:140px" @change="empSearchFn" />
+                            <el-date-picker v-model="empSearch.end" type="date" placeholder="入职截止" value-format="YYYY-MM-DD" style="width:140px" @change="empSearchFn" />
+                            <el-button type="primary" @click="empSearchFn">搜索</el-button>
+                            <el-button @click="empReset">重置</el-button>
+                            <el-button type="success" @click="empOpenAdd">新增员工</el-button>
+                        </div>
+                        <el-table :data="empList" stripe border>
+                            <el-table-column label="ID" width="60"><template #default="{row}">{{ row.id }}</template></el-table-column>
+                            <el-table-column label="姓名" width="90"><template #default="{row}">{{ row.name }}</template></el-table-column>
+                            <el-table-column label="用户名" width="100"><template #default="{row}">{{ row.username }}</template></el-table-column>
+                            <el-table-column label="性别" width="60"><template #default="{row}">{{ row.gender===1?'男':'女' }}</template></el-table-column>
+                            <el-table-column label="手机" width="120"><template #default="{row}">{{ row.phone }}</template></el-table-column>
+                            <el-table-column label="部门" width="100"><template #default="{row}">{{ row.deptName }}</template></el-table-column>
+                            <el-table-column label="职位" width="80"><template #default="{row}">{{ ['','讲师','班主任','学生','校长'][row.job]||'-' }}</template></el-table-column>
+                            <el-table-column label="薪资" width="80"><template #default="{row}">{{ row.salary }}</template></el-table-column>
+                            <el-table-column label="入职日期" width="110"><template #default="{row}">{{ row.entryDate }}</template></el-table-column>
+                            <el-table-column label="创建时间" width="180"><template #default="{row}">{{ row.createTime }}</template></el-table-column>
+                            <el-table-column label="操作" width="160">
+                                <template #default="{row}">
+                                    <el-button type="primary" link @click="empOpenEdit(row)">编辑</el-button>
+                                    <el-button type="danger" link @click="empDelete(row.id)">删除</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                        <div class="pagination-wrap">
+                            <el-pagination :current-page="empPage.page" :page-size="empPage.size"
+                                :total="empTotal" :page-sizes="[5,10,20]" layout="total,sizes,prev,pager,next"
+                                @current-change="empPageChange" @size-change="empSizeChange" />
+                        </div>
+                        <el-dialog v-model="empDialog" :title="empDialogTitle" width="540px">
+                            <el-form :model="empForm" ref="empFormRef" :rules="empRules" label-width="80px">
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="用户名" prop="username"><el-input v-model="empForm.username" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="姓名" prop="name"><el-input v-model="empForm.name" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14" v-if="!empIsEdit">
+                                    <el-col :span="12"><el-form-item label="密码" prop="password"><el-input v-model="empForm.password" type="password" show-password /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="性别" prop="gender"><el-select v-model="empForm.gender" style="width:100%"><el-option label="男" :value="1" /><el-option label="女" :value="0" /></el-select></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="手机" prop="phone"><el-input v-model="empForm.phone" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="薪资"><el-input-number v-model="empForm.salary" :min="0" style="width:100%" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="入职日期"><el-date-picker v-model="empForm.entryDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="部门"><el-select v-model="empForm.deptId" style="width:100%"><el-option v-for="d in deptOptions" :key="d.id" :label="d.name" :value="d.id" /></el-select></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="职位"><el-input-number v-model="empForm.job" :min="0" style="width:100%" /></el-form-item></el-col>
+                                </el-row>
+                            </el-form>
+                            <template #footer><el-button @click="empDialog=false">取消</el-button><el-button type="primary" @click="empSubmit">确定</el-button></template>
+                        </el-dialog>
+                    </div>
+
+                    <!-- ========== Clazz ========== -->
+                    <div v-if="page==='clazz'" class="card">
+                        <div class="card-title">班级管理</div>
+                        <div class="toolbar">
+                            <el-input v-model="clazzSearch.name" placeholder="班级名称" clearable style="width:140px" @keyup.enter="clazzSearchFn" @clear="clazzSearchFn" />
+                            <el-input v-model="clazzSearch.masterName" placeholder="班主任" clearable style="width:120px" @keyup.enter="clazzSearchFn" @clear="clazzSearchFn" />
+                            <el-select v-model="clazzSearch.status" placeholder="状态" clearable style="width:100px" @change="clazzSearchFn">
+                                <el-option label="未开班" value="未开班" /><el-option label="在读" value="在读" /><el-option label="已结课" value="已结课" />
+                            </el-select>
+                            <el-button type="primary" @click="clazzSearchFn">搜索</el-button>
+                            <el-button @click="clazzReset">重置</el-button>
+                            <el-button type="success" @click="clazzOpenAdd">新增班级</el-button>
+                        </div>
+                        <el-table :data="clazzList" stripe border>
+                            <el-table-column label="ID" width="60"><template #default="{row}">{{ row.id }}</template></el-table-column>
+                            <el-table-column label="班级名称" width="130"><template #default="{row}">{{ row.name }}</template></el-table-column>
+                            <el-table-column label="教室" width="100"><template #default="{row}">{{ row.room }}</template></el-table-column>
+                            <el-table-column label="班主任" width="90"><template #default="{row}">{{ row.masterName }}</template></el-table-column>
+                            <el-table-column label="班主任ID" width="80"><template #default="{row}">{{ row.masterId }}</template></el-table-column>
+                            <el-table-column label="学科" width="70"><template #default="{row}">{{ row.subject }}</template></el-table-column>
+                            <el-table-column label="状态" width="80"><template #default="{row}"><el-tag :type="row.status==='在读'?'success':row.status==='已结课'?'info':'warning'" size="small">{{ row.status }}</el-tag></template></el-table-column>
+                            <el-table-column label="开课" width="110"><template #default="{row}">{{ row.beginDate }}</template></el-table-column>
+                            <el-table-column label="结课" width="110"><template #default="{row}">{{ row.endDate }}</template></el-table-column>
+                            <el-table-column label="创建时间" width="180"><template #default="{row}">{{ row.createTime }}</template></el-table-column>
+                            <el-table-column label="操作" width="160">
+                                <template #default="{row}">
+                                    <el-button type="primary" link @click="clazzOpenEdit(row)">编辑</el-button>
+                                    <el-button type="danger" link @click="clazzDelete(row.id)">删除</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                        <div class="pagination-wrap">
+                            <el-pagination :current-page="clazzPage.page" :page-size="clazzPage.size"
+                                :total="clazzTotal" :page-sizes="[5,10,20]" layout="total,sizes,prev,pager,next"
+                                @current-change="clazzPageChange" @size-change="clazzSizeChange" />
+                        </div>
+                        <el-dialog v-model="clazzDialog" :title="clazzDialogTitle" width="500px">
+                            <el-form :model="clazzForm" ref="clazzFormRef" :rules="clazzRules" label-width="80px">
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="班级名称" prop="name"><el-input v-model="clazzForm.name" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="教室" prop="room"><el-input v-model="clazzForm.room" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="开课时间"><el-date-picker v-model="clazzForm.beginDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="结课时间"><el-date-picker v-model="clazzForm.endDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="班主任ID"><el-input-number v-model="clazzForm.masterId" :min="0" style="width:100%" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="学科"><el-input-number v-model="clazzForm.subject" :min="0" style="width:100%" /></el-form-item></el-col>
+                                </el-row>
+                                <el-form-item label="状态"><el-select v-model="clazzForm.status" style="width:100%"><el-option label="未开班" value="未开班" /><el-option label="在读" value="在读" /><el-option label="已结课" value="已结课" /></el-select></el-form-item>
+                            </el-form>
+                            <template #footer><el-button @click="clazzDialog=false">取消</el-button><el-button type="primary" @click="clazzSubmit">确定</el-button></template>
+                        </el-dialog>
+                    </div>
+
+                    <!-- ========== Student ========== -->
+                    <div v-if="page==='student'" class="card">
+                        <div class="card-title">学员管理</div>
+                        <div class="toolbar">
+                            <el-input v-model="stuSearch.name" placeholder="姓名" clearable style="width:120px" @keyup.enter="stuSearchFn" @clear="stuSearchFn" />
+                            <el-select v-model="stuSearch.gender" placeholder="性别" clearable style="width:90px" @change="stuSearchFn">
+                                <el-option label="男" :value="1" /><el-option label="女" :value="0" />
+                            </el-select>
+                            <el-select v-model="stuSearch.degree" placeholder="学历" clearable style="width:100px" @change="stuSearchFn">
+                                <el-option v-for="d in degreeOptions" :key="d.value" :label="d.label" :value="d.value" />
+                            </el-select>
+                            <el-select v-model="stuSearch.clazzId" placeholder="班级" clearable style="width:130px" @change="stuSearchFn">
+                                <el-option v-for="c in clazzOptions" :key="c.id" :label="c.name" :value="c.id" />
+                            </el-select>
+                            <el-button type="primary" @click="stuSearchFn">搜索</el-button>
+                            <el-button @click="stuReset">重置</el-button>
+                            <el-button type="success" @click="stuOpenAdd">新增学员</el-button>
+                        </div>
+                        <el-table :data="stuList" stripe border>
+                            <el-table-column label="ID" width="55"><template #default="{row}">{{ row.id }}</template></el-table-column>
+                            <el-table-column label="姓名" width="80"><template #default="{row}">{{ row.name }}</template></el-table-column>
+                            <el-table-column label="学号" width="110"><template #default="{row}">{{ row.no }}</template></el-table-column>
+                            <el-table-column label="性别" width="55"><template #default="{row}">{{ row.gender===1?'男':'女' }}</template></el-table-column>
+                            <el-table-column label="手机" width="120"><template #default="{row}">{{ row.phone }}</template></el-table-column>
+                            <el-table-column label="身份证号" width="170"><template #default="{row}">{{ row.idCard }}</template></el-table-column>
+                            <el-table-column label="班级" width="120"><template #default="{row}">{{ row.clazzName }}</template></el-table-column>
+                            <el-table-column label="学历" width="70"><template #default="{row}">{{ ['','初中','高中','大专','本科','硕士','博士'][row.degree]||'-' }}</template></el-table-column>
+                            <el-table-column label="院校来源" width="80"><template #default="{row}">{{ row.isCollege===1?'是':'否' }}</template></el-table-column>
+                            <el-table-column label="毕业时间" width="110"><template #default="{row}">{{ row.graduationDate }}</template></el-table-column>
+                            <el-table-column label="地址" width="180"><template #default="{row}">{{ row.address }}</template></el-table-column>
+                            <el-table-column label="违纪次数" width="80"><template #default="{row}">{{ row.violationCount }}</template></el-table-column>
+                            <el-table-column label="扣分" width="60"><template #default="{row}">{{ row.violationScore }}</template></el-table-column>
+                            <el-table-column label="操作" width="220">
+                                <template #default="{row}">
+                                    <el-button type="primary" link @click="stuOpenEdit(row)">编辑</el-button>
+                                    <el-button type="danger" link @click="stuDelete(row.id)">删除</el-button>
+                                    <el-button type="warning" link @click="stuViolationOpen(row)">违纪</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                        <div class="pagination-wrap">
+                            <el-pagination :current-page="stuPage.page" :page-size="stuPage.size"
+                                :total="stuTotal" :page-sizes="[5,10,20]" layout="total,sizes,prev,pager,next"
+                                @current-change="stuPageChange" @size-change="stuSizeChange" />
+                        </div>
+                        <el-dialog v-model="stuDialog" :title="stuDialogTitle" width="580px">
+                            <el-form :model="stuForm" ref="stuFormRef" :rules="stuRules" label-width="80px">
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="姓名" prop="name"><el-input v-model="stuForm.name" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="学号" prop="no"><el-input v-model="stuForm.no" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="性别"><el-select v-model="stuForm.gender" style="width:100%"><el-option label="男" :value="1" /><el-option label="女" :value="0" /></el-select></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="手机" prop="phone"><el-input v-model="stuForm.phone" /></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="身份证号"><el-input v-model="stuForm.idCard" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="学历"><el-select v-model="stuForm.degree" style="width:100%"><el-option v-for="d in degreeOptions" :key="d.value" :label="d.label" :value="d.value" /></el-select></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="毕业时间"><el-date-picker v-model="stuForm.graduationDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="班级"><el-select v-model="stuForm.clazzId" style="width:100%"><el-option v-for="c in clazzOptions" :key="c.id" :label="c.name" :value="c.id" /></el-select></el-form-item></el-col>
+                                </el-row>
+                                <el-row :gutter="14">
+                                    <el-col :span="12"><el-form-item label="院校来源"><el-select v-model="stuForm.isCollege" style="width:100%"><el-option label="是" :value="1" /><el-option label="否" :value="0" /></el-select></el-form-item></el-col>
+                                    <el-col :span="12"><el-form-item label="地址"><el-input v-model="stuForm.address" /></el-form-item></el-col>
+                                </el-row>
+                            </el-form>
+                            <template #footer><el-button @click="stuDialog=false">取消</el-button><el-button type="primary" @click="stuSubmit">确定</el-button></template>
+                        </el-dialog>
+                        <el-dialog v-model="vioDialog" title="违纪处理" width="360px">
+                            <div style="margin-bottom:14px">学员：<strong>{{ vioName }}</strong></div>
+                            <div>扣分分值：<el-input-number v-model="vioScore" :min="1" :max="100" /></div>
+                            <template #footer><el-button @click="vioDialog=false">取消</el-button><el-button type="primary" @click="stuViolationDo">确定</el-button></template>
+                        </el-dialog>
+                    </div>
+
+                    <!-- ========== Report ========== -->
+                    <div v-if="page==='report'">
+                        <div class="card"><div class="card-title">数据报表</div></div>
+                        <div class="charts">
+                            <div class="chart-box"><h4>员工职位分布</h4><div class="chart-inner" id="rpt_job"></div></div>
+                            <div class="chart-box"><h4>员工性别比例</h4><div class="chart-inner" id="rpt_gender"></div></div>
+                            <div class="chart-box"><h4>学员学历分布</h4><div class="chart-inner" id="rpt_degree"></div></div>
+                            <div class="chart-box"><h4>班级人数统计</h4><div class="chart-inner" id="rpt_count"></div></div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/vue@3.5/dist/vue.global.prod.js"></script>
+    <script src="https://unpkg.com/element-plus@2.8.1/dist/index.full.min.js"></script>
+    <script src="https://unpkg.com/axios@1.7/dist/axios.min.js"></script>
+    <script src="https://unpkg.com/echarts@5.5/dist/echarts.min.js"></script>
+    <script>
+    (function() {
+        var token = localStorage.getItem('token');
+        if (!token) { window.location.href = '/login.html'; return; }
+        var user = JSON.parse(localStorage.getItem('user') || '{}');
+
+        axios.defaults.timeout = 15000;
+        axios.interceptors.request.use(function(c) { c.headers['token'] = token; return c; });
+        axios.interceptors.response.use(function(r) { return r; }, function(e) {
+            if (e.response && e.response.status === 401) { localStorage.clear(); window.location.href = '/login.html'; }
+            return Promise.reject(e);
+        });
+
+        function msgOk(m) { ElementPlus.ElMessage.success(m || '操作成功'); }
+        function msgErr(m) { ElementPlus.ElMessage.error(m || '操作失败'); }
+        function clearObj(obj) { for (var k in obj) { if (obj.hasOwnProperty(k)) delete obj[k]; } }
+
+        function cleanParams(obj) {
+            var c = {};
+            for (var k in obj) {
+                if (!obj.hasOwnProperty(k)) continue;
+                var v = obj[k];
+                if (typeof v === 'string') v = v.trim();
+                if (v !== '' && v !== null && v !== undefined) c[k] = v;
+            }
+            return c;
+        }
+
+        var degreeOptions = [
+            { label:'初中', value:1 },{ label:'高中', value:2 },{ label:'大专', value:3 },
+            { label:'本科', value:4 },{ label:'硕士', value:5 },{ label:'博士', value:6 }
+        ];
+
+        var app = Vue.createApp({
+            data: function() {
+                return {
+                    loggedIn: true,
+                    userName: user.name || user.username || '',
+                    page: 'dashboard',
+                    menus: [
+                        { key:'dashboard', label:'仪表盘', icon:'📊' },
+                        { key:'dept', label:'部门管理', icon:'🏢' },
+                        { key:'emp', label:'员工管理', icon:'👥' },
+                        { key:'clazz', label:'班级管理', icon:'📚' },
+                        { key:'student', label:'学员管理', icon:'🎓' },
+                        { key:'report', label:'数据报表', icon:'📈' }
+                    ],
+                    stats: [
+                        { label:'员工总数', val:0, icon:'👥', cls:'c1' },
+                        { label:'学员总数', val:0, icon:'🎓', cls:'c2' },
+                        { label:'班级总数', val:0, icon:'📚', cls:'c3' },
+                        { label:'部门总数', val:0, icon:'🏢', cls:'c4' }
+                    ],
+                    // Dept
+                    deptList: [], deptLoading: false,
+                    deptDialog: false, deptDialogTitle: '新增部门', deptIsEdit: false,
+                    deptForm: { name: '' }, deptFormRef: null,
+                    deptRules: { name: [{ required: true, message: '请输入部门名称', trigger: 'blur' }] },
+                    deptSearch: { name: '' },
+                    // Emp
+                    empList: [], empTotal: 0, empLoading: false,
+                    empSearch: { name:'', gender:'', job:'', begin:'', end:'' },
+                    empPage: { page:1, size:10 },
+                    empDialog: false, empDialogTitle: '新增员工', empIsEdit: false,
+                    empForm: { username:'',name:'',password:'',gender:1,phone:'',salary:0,entryDate:'',deptId:null,job:0 },
+                    empFormRef: null,
+                    empRules: {
+                        username:[{required:true,message:'请输入用户名',trigger:'blur'}],
+                        name:[{required:true,message:'请输入姓名',trigger:'blur'}],
+                        password:[{required:true,message:'请输入密码',trigger:'blur'}],
+                        phone:[{required:true,message:'请输入手机号',trigger:'blur'}]
+                    },
+                    deptOptions: [],
+                    // Clazz
+                    clazzList: [], clazzTotal: 0, clazzLoading: false,
+                    clazzSearch: { name:'', masterName:'', status:'' },
+                    clazzPage: { page:1, size:10 },
+                    clazzDialog: false, clazzDialogTitle: '新增班级', clazzIsEdit: false,
+                    clazzForm: { name:'', room:'', beginDate:'', endDate:'', masterId:0, subject:0, status:'未开班' },
+                    clazzFormRef: null,
+                    clazzRules: {
+                        name:[{required:true,message:'请输入班级名称',trigger:'blur'}],
+                        room:[{required:true,message:'请输入教室',trigger:'blur'}]
+                    },
+                    // Student
+                    stuList: [], stuTotal: 0, stuLoading: false,
+                    stuSearch: { name:'', gender:'', degree:'', clazzId:'' },
+                    stuPage: { page:1, size:10 },
+                    stuDialog: false, stuDialogTitle: '新增学员', stuIsEdit: false,
+                    stuForm: { name:'',no:'',gender:1,phone:'',idCard:'',isCollege:1,address:'',degree:null,graduationDate:'',clazzId:null },
+                    stuFormRef: null,
+                    stuRules: {
+                        name:[{required:true,message:'请输入姓名',trigger:'blur'}],
+                        no:[{required:true,message:'请输入学号',trigger:'blur'}],
+                        phone:[{required:true,message:'请输入手机号',trigger:'blur'}]
+                    },
+                    clazzOptions: [],
+                    vioDialog: false, vioId: null, vioName: '', vioScore: 5
+                };
+            },
+            computed: {
+                currentTitle: function() {
+                    var m = this.menus.find(function(x) { return x.key === this.page; }, this);
+                    return m ? m.label : '';
+                }
+            },
+            methods: {
+                switchPage: function(p) {
+                    this.page = p;
+                    var self = this;
+                    if (p === 'dashboard') { self.loadDashboard(); self.$nextTick(function() { self.loadCharts(); }); }
+                    else if (p === 'dept') self.deptLoad();
+                    else if (p === 'emp') self.empLoad();
+                    else if (p === 'clazz') self.clazzLoad();
+                    else if (p === 'student') { self.stuLoad(); self.loadClazzOptions(); }
+                    else if (p === 'report') self.$nextTick(function() { self.loadCharts(); });
+                },
+                loadClazzOptions: function() {
+                    var self = this;
+                    axios.get('/clazzs/list').then(function(r) { if (r.data && r.data.code===1) self.clazzOptions = r.data.data || []; });
+                },
+                doLogout: function() { localStorage.clear(); window.location.href = '/login.html'; },
+
+                // ==================== Dashboard ====================
+                loadDashboard: function() {
+                    var self = this;
+                    axios.get('/emps', { params: { page:1, pageSize:1 } }).then(function(r) { if (r.data && r.data.code===1 && r.data.data) self.stats[0].val = r.data.data.total || 0; });
+                    axios.get('/students', { params: { page:1, pageSize:1 } }).then(function(r) { if (r.data && r.data.code===1 && r.data.data) self.stats[1].val = r.data.data.total || 0; });
+                    axios.get('/clazzs', { params: { page:1, pageSize:1 } }).then(function(r) { if (r.data && r.data.code===1 && r.data.data) self.stats[2].val = r.data.data.total || 0; });
+                    axios.get('/depts').then(function(r) { if (r.data && r.data.code===1) self.stats[3].val = (r.data.data||[]).length; });
+                },
+                loadCharts: function() {
+                    var self = this;
+                    this.$nextTick(function() {
+                        var prefix = self.page === 'dashboard' ? 'chart_' : 'rpt_';
+                        var getEl = function(id) { return document.getElementById(prefix + id); };
+                        var makeBar = function(el, data, names, color) {
+                            if (!el) return;
+                            var c = echarts.init(el);
+                            c.setOption({
+                                tooltip: { trigger:'axis' },
+                                xAxis: { type:'category', data:names, axisLabel:{rotate:20} },
+                                yAxis: { type:'value' },
+                                series: [{ type:'bar', data:data, itemStyle:{color:color||'#667eea'}, barMaxWidth:40 }],
+                                grid: { left:'3%', right:'4%', bottom:'3%', containLabel:true }
+                            });
+                        };
+                        var makePie = function(el, data) {
+                            if (!el) return;
+                            var c = echarts.init(el);
+                            c.setOption({
+                                tooltip: { trigger:'item' },
+                                legend: { bottom:'0%' },
+                                series: [{ type:'pie', radius:['45%','70%'], center:['50%','45%'], data:data,
+                                    emphasis: { itemStyle:{ shadowBlur:10, shadowOffsetX:0, shadowColor:'rgba(0,0,0,.5)' } } }]
+                            });
+                        };
+                        axios.get('/report/empJobData').then(function(r) {
+                            if (r.data && r.data.code===1 && r.data.data) {
+                                makeBar(getEl('job'), r.data.data.dataList||[], r.data.data.jobList||[], '#667eea');
+                            }
+                        });
+                        axios.get('/report/empGenderData').then(function(r) {
+                            if (r.data && r.data.code===1 && r.data.data) {
+                                var d = (r.data.data||[]).map(function(g) { return { value:g.count||g.value||0, name:g.name||(g.gender===1?'男':'女') }; });
+                                makePie(getEl('gender'), d);
+                            }
+                        });
+                        axios.get('/report/studentDegreeData').then(function(r) {
+                            if (r.data && r.data.code===1 && r.data.data) {
+                                var map = {1:'初中',2:'高中',3:'大专',4:'本科',5:'硕士',6:'博士'};
+                                var d = r.data.data||[];
+                                makeBar(getEl('degree'), d.map(function(x){return x.value||x.count||0}), d.map(function(x){return map[x.name||x.degree]||x.name}), '#34a853');
+                            }
+                        });
+                        axios.get('/report/studentCountData').then(function(r) {
+                            if (r.data && r.data.code===1 && r.data.data) {
+                                var cd = r.data.data;
+                                makeBar(getEl('count'), cd.countList||cd.values||[], cd.clazzList||cd.names||[], '#f9ab00');
+                            }
+                        });
+                    });
+                },
+
+                // ==================== Dept ====================
+                deptLoad: function() {
+                    var self = this;
+                    self.deptLoading = true;
+                    axios.get('/depts', { params: cleanParams({ name: self.deptSearch.name }) }).then(function(r) {
+                        if (r.data && r.data.code===1) self.deptList = r.data.data || [];
+                        else if (r.data) msgErr('加载失败: ' + r.data.msg);
+                    }).catch(function() { msgErr('部门加载失败'); }).finally(function() { self.deptLoading = false; });
+                },
+                deptOpenAdd: function() {
+                    this.deptIsEdit = false; this.deptDialogTitle = '新增部门';
+                    clearObj(this.deptForm); this.deptForm.name = '';
+                    this.deptDialog = true;
+                },
+                deptOpenEdit: function(row) {
+                    this.deptIsEdit = true; this.deptDialogTitle = '编辑部门';
+                    clearObj(this.deptForm); this.deptForm.id = row.id; this.deptForm.name = row.name;
+                    this.deptDialog = true;
+                },
+                deptDelete: function(id) {
+                    var self = this;
+                    if (!confirm('确定删除吗？')) return;
+                    axios.delete('/depts?id=' + id).then(function(r) { if (r.data.code===1) { msgOk('删除成功'); self.deptLoad(); } else msgErr(r.data.msg); }).catch(function() { msgErr('删除失败'); });
+                },
+                deptReset: function() { this.deptSearch.name = ''; this.deptLoad(); },
+                deptSubmit: function() {
+                    var self = this;
+                    this.$refs.deptFormRef.validate(function(valid) {
+                        if (!valid) return;
+                        var data = { name: self.deptForm.name };
+                        if (self.deptIsEdit) data.id = self.deptForm.id;
+                        var req = self.deptIsEdit ? axios.put('/depts', data) : axios.post('/depts', data);
+                        req.then(function(r) {
+                            if (r.data.code===1) { msgOk(self.deptIsEdit?'修改成功':'新增成功'); self.deptDialog = false; self.deptLoad(); }
+                            else msgErr(r.data.msg);
+                        }).catch(function() { msgErr('操作失败'); });
+                    });
+                },
+
+                // ==================== Emp ====================
+                empLoad: function() {
+                    var self = this;
+                    self.empLoading = true;
+                    var p = cleanParams(Object.assign({}, self.empSearch, { page: self.empPage.page, pageSize: self.empPage.size }));
+                    axios.get('/emps', { params: p }).then(function(r) {
+                        if (r.data && r.data.code===1 && r.data.data) {
+                            self.empList = r.data.data.rows || [];
+                            self.empTotal = r.data.data.total || 0;
+                        } else if (r.data) msgErr('加载失败: ' + r.data.msg);
+                    }).catch(function() { msgErr('员工加载失败'); }).finally(function() { self.empLoading = false; });
+                },
+                empSearchFn: function() { this.empPage.page = 1; this.empLoad(); },
+                empPageChange: function(p) { this.empPage.page = p; this.empLoad(); },
+                empSizeChange: function(s) { this.empPage.size = s; this.empLoad(); },
+                empReset: function() {
+                    clearObj(this.empSearch);
+                    this.empSearch = { name:'', gender:'', job:'', begin:'', end:'' };
+                    this.empPage.page = 1; this.empLoad();
+                },
+                empOpenAdd: function() {
+                    this.empIsEdit = false; this.empDialogTitle = '新增员工';
+                    clearObj(this.empForm);
+                    Object.assign(this.empForm, { username:'',name:'',password:'',gender:1,phone:'',salary:0,entryDate:'',deptId:null,job:0 });
+                    this.empDialog = true;
+                },
+                empOpenEdit: function(row) {
+                    var self = this;
+                    self.empIsEdit = true; self.empDialogTitle = '编辑员工';
+                    axios.get('/emps/' + row.id).then(function(r) {
+                        if (r.data && r.data.code===1) { clearObj(self.empForm); Object.assign(self.empForm, r.data.data); self.empDialog = true; }
+                        else msgErr('加载详情失败');
+                    }).catch(function() { msgErr('加载详情失败'); });
+                },
+                empDelete: function(id) {
+                    var self = this;
+                    if (!confirm('确定删除该员工吗？')) return;
+                    axios.delete('/emps/batch?ids=' + id).then(function(r) { if (r.data.code===1) { msgOk('删除成功'); self.empLoad(); } else msgErr(r.data.msg); }).catch(function() { msgErr('删除失败'); });
+                },
+                empSubmit: function() {
+                    var self = this;
+                    this.$refs.empFormRef.validate(function(valid) {
+                        if (!valid) return;
+                        var data = Object.assign({}, self.empForm);
+                        if (self.empIsEdit) delete data.password;
+                        var req = self.empIsEdit ? axios.put('/emps', data) : axios.post('/emps', data);
+                        req.then(function(r) {
+                            if (r.data.code===1) { msgOk(self.empIsEdit?'修改成功':'新增成功'); self.empDialog = false; self.empLoad(); }
+                            else msgErr(r.data.msg);
+                        }).catch(function() { msgErr('操作失败'); });
+                    });
+                },
+
+                // ==================== Clazz ====================
+                clazzLoad: function() {
+                    var self = this;
+                    self.clazzLoading = true;
+                    var p = cleanParams(Object.assign({}, self.clazzSearch, { page: self.clazzPage.page, pageSize: self.clazzPage.size }));
+                    axios.get('/clazzs', { params: p }).then(function(r) {
+                        if (r.data && r.data.code===1 && r.data.data) {
+                            self.clazzList = r.data.data.rows || [];
+                            self.clazzTotal = r.data.data.total || 0;
+                        } else if (r.data) msgErr('加载失败: ' + r.data.msg);
+                    }).catch(function() { msgErr('班级加载失败'); }).finally(function() { self.clazzLoading = false; });
+                },
+                clazzSearchFn: function() { this.clazzPage.page = 1; this.clazzLoad(); },
+                clazzPageChange: function(p) { this.clazzPage.page = p; this.clazzLoad(); },
+                clazzSizeChange: function(s) { this.clazzPage.size = s; this.clazzLoad(); },
+                clazzReset: function() {
+                    clearObj(this.clazzSearch);
+                    this.clazzSearch = { name:'', masterName:'', status:'' };
+                    this.clazzPage.page = 1; this.clazzLoad();
+                },
+                clazzOpenAdd: function() {
+                    this.clazzIsEdit = false; this.clazzDialogTitle = '新增班级';
+                    clearObj(this.clazzForm);
+                    Object.assign(this.clazzForm, { name:'', room:'', beginDate:'', endDate:'', masterId:0, subject:0, status:'未开班' });
+                    this.clazzDialog = true;
+                },
+                clazzOpenEdit: function(row) {
+                    var self = this;
+                    self.clazzIsEdit = true; self.clazzDialogTitle = '编辑班级';
+                    axios.get('/clazzs/' + row.id).then(function(r) {
+                        if (r.data && r.data.code===1) { clearObj(self.clazzForm); Object.assign(self.clazzForm, r.data.data); self.clazzDialog = true; }
+                        else msgErr('加载详情失败');
+                    }).catch(function() { msgErr('加载详情失败'); });
+                },
+                clazzDelete: function(id) {
+                    var self = this;
+                    if (!confirm('确定删除该班级吗？')) return;
+                    axios.delete('/clazzs/' + id).then(function(r) { if (r.data.code===1) { msgOk('删除成功'); self.clazzLoad(); } else msgErr(r.data.msg); }).catch(function() { msgErr('删除失败'); });
+                },
+                clazzSubmit: function() {
+                    var self = this;
+                    this.$refs.clazzFormRef.validate(function(valid) {
+                        if (!valid) return;
+                        var req = self.clazzIsEdit ? axios.put('/clazzs', self.clazzForm) : axios.post('/clazzs', self.clazzForm);
+                        req.then(function(r) {
+                            if (r.data.code===1) { msgOk(self.clazzIsEdit?'修改成功':'新增成功'); self.clazzDialog = false; self.clazzLoad(); }
+                            else msgErr(r.data.msg);
+                        }).catch(function() { msgErr('操作失败'); });
+                    });
+                },
+
+                // ==================== Student ====================
+                stuLoad: function() {
+                    var self = this;
+                    self.stuLoading = true;
+                    var p = cleanParams(Object.assign({}, self.stuSearch, { page: self.stuPage.page, pageSize: self.stuPage.size }));
+                    axios.get('/students', { params: p }).then(function(r) {
+                        if (r.data && r.data.code===1 && r.data.data) {
+                            self.stuList = r.data.data.rows || [];
+                            self.stuTotal = r.data.data.total || 0;
+                        } else if (r.data) msgErr('加载失败: ' + r.data.msg);
+                    }).catch(function() { msgErr('学员加载失败'); }).finally(function() { self.stuLoading = false; });
+                },
+                stuSearchFn: function() { this.stuPage.page = 1; this.stuLoad(); },
+                stuPageChange: function(p) { this.stuPage.page = p; this.stuLoad(); },
+                stuSizeChange: function(s) { this.stuPage.size = s; this.stuLoad(); },
+                stuReset: function() {
+                    clearObj(this.stuSearch);
+                    this.stuSearch = { name:'', gender:'', degree:'', clazzId:'' };
+                    this.stuPage.page = 1; this.stuLoad();
+                },
+                stuOpenAdd: function() {
+                    this.stuIsEdit = false; this.stuDialogTitle = '新增学员';
+                    clearObj(this.stuForm);
+                    Object.assign(this.stuForm, { name:'',no:'',gender:1,phone:'',idCard:'',isCollege:1,address:'',degree:null,graduationDate:'',clazzId:null });
+                    this.stuDialog = true;
+                },
+                stuOpenEdit: function(row) {
+                    var self = this;
+                    self.stuIsEdit = true; self.stuDialogTitle = '编辑学员';
+                    axios.get('/students/' + row.id).then(function(r) {
+                        if (r.data && r.data.code===1) { clearObj(self.stuForm); Object.assign(self.stuForm, r.data.data); self.stuDialog = true; }
+                        else msgErr('加载详情失败');
+                    }).catch(function() { msgErr('加载详情失败'); });
+                },
+                stuDelete: function(id) {
+                    var self = this;
+                    if (!confirm('确定删除该学员吗？')) return;
+                    axios.delete('/students?ids=' + id).then(function(r) { if (r.data.code===1) { msgOk('删除成功'); self.stuLoad(); } else msgErr(r.data.msg); }).catch(function() { msgErr('删除失败'); });
+                },
+                stuSubmit: function() {
+                    var self = this;
+                    this.$refs.stuFormRef.validate(function(valid) {
+                        if (!valid) return;
+                        var req = self.stuIsEdit ? axios.put('/students', self.stuForm) : axios.post('/students', self.stuForm);
+                        req.then(function(r) {
+                            if (r.data.code===1) { msgOk(self.stuIsEdit?'修改成功':'新增成功'); self.stuDialog = false; self.stuLoad(); }
+                            else msgErr(r.data.msg);
+                        }).catch(function() { msgErr('操作失败'); });
+                    });
+                },
+                stuViolationOpen: function(row) { this.vioId = row.id; this.vioName = row.name; this.vioScore = 5; this.vioDialog = true; },
+                stuViolationDo: function() {
+                    var self = this;
+                    axios.put('/students/violation/' + self.vioId + '/' + self.vioScore).then(function(r) {
+                        if (r.data.code===1) { msgOk('违纪处理成功'); self.vioDialog = false; self.stuLoad(); }
+                        else msgErr(r.data.msg);
+                    }).catch(function() { msgErr('操作失败'); });
+                }
+            },
+            mounted: function() {
+                var self = this;
+                axios.get('/depts').then(function(r) { if (r.data && r.data.code===1) self.deptOptions = r.data.data || []; });
+                axios.get('/clazzs/list').then(function(r) { if (r.data && r.data.code===1) self.clazzOptions = r.data.data || []; });
+                self.loadDashboard();
+                self.deptLoad();
+                self.empLoad();
+                self.clazzLoad();
+                self.stuLoad();
+                self.loadCharts();
+            }
+        });
+        app.use(ElementPlus);
+        app.mount('#app');
+    })();
+    </script>
+</body>
+</html>

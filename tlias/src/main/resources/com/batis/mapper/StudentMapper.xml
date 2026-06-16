@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.batis.mapper.StudentMapper">
+
+    <!-- 结果映射 -->
+    <resultMap id="StudentResultMap" type="com.batis.pojo.Student">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="no" property="no"/>
+        <result column="gender" property="gender"/>
+        <result column="phone" property="phone"/>
+        <result column="id_card" property="idCard"/>
+        <result column="is_college" property="isCollege"/>
+        <result column="address" property="address"/>
+        <result column="degree" property="degree"/>
+        <result column="graduation_date" property="graduationDate"/>
+        <result column="clazz_id" property="clazzId"/>
+        <result column="violation_count" property="violationCount"/>
+        <result column="violation_score" property="violationScore"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <!-- 班级名称（关联查询） -->
+        <result column="clazz_name" property="clazzName"/>
+    </resultMap>
+
+    <!-- 通用查询字段 -->
+    <sql id="baseColumns">
+        s.id, s.name, s.no, s.gender, s.phone,
+        s.id_card, s.is_college, s.address, s.degree,
+        s.graduation_date, s.clazz_id, s.violation_count,
+        s.violation_score, s.create_time, s.update_time,
+        c.name as clazz_name
+    </sql>
+
+    <!-- 分页查询学员列表 -->
+    <select id="list" resultMap="StudentResultMap">
+        SELECT
+        <include refid="baseColumns"/>
+        FROM student s
+        LEFT JOIN clazz c ON s.clazz_id = c.id
+        <where>
+            <if test="name != null and name != ''">
+                AND s.name LIKE CONCAT('%', #{name}, '%')
+            </if>
+            <if test="gender != null">
+                AND s.gender = #{gender}
+            </if>
+            <if test="clazzId != null">
+                AND s.clazz_id = #{clazzId}
+            </if>
+            <if test="isCollege != null">
+                AND s.is_college = #{isCollege}
+            </if>
+            <if test="degree != null">
+                AND s.degree = #{degree}
+            </if>
+            <if test="beginGraduationDate != null">
+                AND s.graduation_date >= #{beginGraduationDate}
+            </if>
+            <if test="endGraduationDate != null">
+                AND s.graduation_date &lt;= #{endGraduationDate}
+            </if>
+        </where>
+        ORDER BY s.id ASC
+    </select>
+    <delete id="delete">
+        delete from student where id in
+        <foreach collection="ids" item="id" separator="," open="(" close=")">
+            #{id}
+        </foreach>
+    </delete>
+    <resultMap id="StudentResultMap2" type="com.batis.pojo.Student">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="no" property="no"/>
+        <result column="gender" property="gender"/>
+        <result column="phone" property="phone"/>
+        <result column="id_card" property="idCard"/>
+        <result column="is_college" property="isCollege"/>
+        <result column="address" property="address"/>
+        <result column="degree" property="degree"/>
+        <result column="graduation_date" property="graduationDate"/>
+        <result column="clazz_id" property="clazzId"/>
+        <result column="violation_count" property="violationCount"/>
+        <result column="violation_score" property="violationScore"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+        <result column="clazz_name" property="clazzName"/>
+    </resultMap>
+
+    <!-- 根据ID查询学员 -->
+    <select id="get" resultMap="StudentResultMap2">
+        SELECT
+        s.id, s.name, s.no, s.gender, s.phone, s.id_card,
+        s.is_college, s.address, s.degree, s.graduation_date,
+        s.clazz_id, s.violation_count, s.violation_score,
+        s.create_time, s.update_time,
+        c.name as clazz_name
+        FROM student s
+        LEFT JOIN clazz c ON s.clazz_id = c.id
+        WHERE s.id = #{id}
+    </select>
+    <update id="update">
+        UPDATE student
+        <set>
+            <if test="name != null and name != ''">
+                name = #{name},
+            </if>
+            <if test="no != null and no != ''">
+                no = #{no},
+            </if>
+            <if test="gender != null">
+                gender = #{gender},
+            </if>
+            <if test="phone != null and phone != ''">
+                phone = #{phone},
+            </if>
+            <if test="idCard != null and idCard != ''">
+                id_card = #{idCard},
+            </if>
+            <if test="isCollege != null">
+                is_college = #{isCollege},
+            </if>
+            <if test="address != null">
+                address = #{address},
+            </if>
+            <if test="degree != null">
+                degree = #{degree},
+            </if>
+            <if test="graduationDate != null">
+                graduation_date = #{graduationDate},
+            </if>
+            <if test="clazzId != null">
+                clazz_id = #{clazzId},
+            </if>
+            <if test="violationCount != null">
+                violation_count = #{violationCount},
+            </if>
+            <if test="violationScore != null">
+                violation_score = #{violationScore},
+            </if>
+            update_time = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
+    <select id="getDegreeStatistics" resultType="com.batis.pojo.StatisticResult">
+        SELECT
+        CASE degree
+        WHEN 1 THEN '初中'
+        WHEN 2 THEN '高中'
+        WHEN 3 THEN '大专'
+        WHEN 4 THEN '本科'
+        WHEN 5 THEN '硕士'
+        WHEN 6 THEN '博士'
+        ELSE '未知'
+        END as name,
+        COUNT(*) as value
+        FROM student
+        GROUP BY degree
+        ORDER BY degree
+    </select>
+</mapper>
